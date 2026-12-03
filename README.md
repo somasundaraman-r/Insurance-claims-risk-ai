@@ -1,161 +1,103 @@
-# 🛡️ Insurance Claims Risk AI
+# Insurance Claims Risk Assessment
 
-AI-powered insurance claims risk assessment and fraud investigation system built using Python, Machine Learning, and Streamlit.
+A Python and Streamlit project that assigns review-priority scores to insurance claims by combining Isolation Forest anomaly scores with a set of explicit business rules.
 
-The project analyzes insurance claims using **anomaly detection**, **business risk signals**, and **explainable AI** to identify claims that may require further investigation.
+The dashboard is intended to help an investigator inspect unusual claims. A high score is a screening signal, not a finding of fraud.
 
----
+## How it works
 
-## 🚀 Project Overview
+1. Load insurance, employee and vendor records from the local `data/` directory.
+2. Join related records and create claim, policy, incident and agent/vendor features.
+3. Fit an Isolation Forest model to the processed claim population.
+4. Convert its decision scores into a relative 0–100 anomaly scale for the scored batch.
+5. Calculate a separate rule-based business-risk score.
+6. Combine the scores and assign LOW, MEDIUM or HIGH review priority.
+7. Explore the generated report in the Streamlit dashboard.
 
-Insurance companies process a large number of claims, making it difficult to manually identify unusual or potentially fraudulent claims.
+## Scoring
 
-This project provides an automated risk-scoring pipeline that:
-
-- Processes insurance claim data
-- Engineers relevant risk features
-- Detects anomalous claims using Machine Learning
-- Calculates business risk indicators
-- Generates a final risk score
-- Classifies claims into LOW, MEDIUM, and HIGH risk
-- Provides explainability for individual claims
-- Displays results through an interactive Streamlit dashboard
-
----
-
-## 🧠 Key Features
-
-### 1. Claim Processing
-
-The claim processing pipeline combines insurance, employee, and vendor information and creates features required for risk analysis.
-
-### 2. Anomaly Detection
-
-Machine Learning is used to identify claims that behave differently from the overall claim population.
-
-Anomaly scores are normalized to a 0–100 scale.
-
-### 3. Business Risk Scoring
-
-Additional business rules are used to identify potentially suspicious claim characteristics, including:
-
-- Claim amount
-- Premium amount
-- Claim-to-premium ratio
-- Reporting delay
-- Other claim-related risk indicators
-
-### 4. Final Risk Score
-
-The system combines:
-
-- Machine Learning anomaly score
-- Business risk score
-
-to produce a final risk score.
-
-Claims are then classified as:
-
-| Risk Level | Score |
-|---|---:|
-| 🔴 HIGH | ≥ 75 |
-| 🟠 MEDIUM | ≥ 45 and < 75 |
-| 🟢 LOW | < 45 |
-
-### 5. Explainable AI
-
-The project uses SHAP to provide feature-level explanations for individual claim risk predictions.
-
-This helps investigators understand which features contributed most to the model's assessment.
-
-### 6. Interactive Dashboard
-
-The Streamlit dashboard provides:
-
-- Risk overview
-- Total claim count
-- High-risk claim count
-- Average claim amount
-- Average risk score
-- Risk distribution
-- Insurance-type distribution
-- Highest-risk claims
-- Claim investigation search
-- Individual claim risk details
-- Risk score components
-- Investigation recommendations
-- Explainable AI insights
-
----
-
-## 🏗️ Project Structure
+The current final score is calculated as:
 
 ```text
-insurance-claims-risk-ai/
-│
-├── app/
-│   └── main.py
-│
-├── src/
-│   ├── __init__.py
-│   ├── claim_processor.py
-│   ├── fraud_detection.py
-│   ├── risk_scoring.py
-│   └── explainability.py
-│
-├── tests/
-│   └── test_claims.py
-│
-├── data/
-│   └── *.csv
-│
-├── models/
-│   └── generated model files
-│
-├── reports/
-│   └── generated risk reports
-│
-├── .gitignore
-├── requirements.txt
-├── main.py
-└── README.md
+Final score = 0.70 × anomaly score + 0.30 × business risk score
+```
 
+The business rules consider claim-to-premium ratio, claim amount, reporting delay, selected missing information indicators and night-time incident timing.
 
-# Setup & Run Instructions
+| Risk level | Score |
+|---|---:|
+| HIGH | 75 or above |
+| MEDIUM | 45 to below 75 |
+| LOW | Below 45 |
 
-## 1. Clone the Repository
+The anomaly score is min-max normalized across the claims being scored. It is therefore relative to that batch and is not a calibrated probability. The final score is a prioritisation heuristic; it must not be interpreted as the probability that a claim is fraudulent.
+
+## Project structure
+
+```text
+app/       Streamlit investigation dashboard
+src/       Claim processing, anomaly detection, scoring and explanations
+tests/     Automated tests
+data/      Input CSV files (not included in this repository)
+models/    Generated model artifacts (created when the pipeline runs)
+reports/   Generated claim risk report (created when the pipeline runs)
+```
+
+## Required input files
+
+Place the following source files in the `data/` directory:
+
+- `insurance_data.csv`
+- `employee_data.csv`
+- `vendor_data.csv`
+
+These files are not committed to this repository. Use only data that you are authorised to process, and remove direct identifiers and sensitive personal information before sharing any sample data.
+
+## Setup
+
+Python 3.10 or later is recommended. Create and activate a virtual environment, then install the dependencies:
 
 ```powershell
-git clone https://github.com/somasundaraman-r/insurance-claims-risk-ai.git
-
-## 2. Enter the project folder
-
-cd insurance-claims-risk-ai
-
-## 3. Create Virtual Environment
-
 python -m venv .venv
-
-## 4. Activate Virtual Environment
-
 .venv\Scripts\Activate.ps1
-
-## 5. Install Dependencies
-
+python -m pip install --upgrade pip
 pip install -r requirements.txt
+```
 
-## 6. Add dataset
+## Generate claim scores
 
-data\insurance_data.csv
+Run from the repository root:
 
-## 7. Generate Risk scores
-
+```powershell
 python -m src.risk_scoring
+```
 
-## 8. Start the Streamlit dashboard
+The script writes `reports/claim_risk_scores.csv`. It also fits the anomaly detector during the scoring run. The current scoring module does not persist a reusable model artifact as part of this workflow.
 
-python -m streamlit run app/main.py
+## Launch the dashboard
 
-## 9. Open the dashboard
+```powershell
+streamlit run app/main.py
+```
 
-http://localhost:8501
+The dashboard reads the generated report. If the source data is available, it can also join selected claim details for investigation.
+
+## Run tests
+
+```powershell
+python -m pytest -q
+```
+
+## Important limitations
+
+- The Isolation Forest is trained on the available claim population without verified fraud labels.
+- The normalized anomaly score is batch-relative and changes when the scored population changes.
+- Business rules and score weights are manually specified heuristics.
+- The current implementation does not establish fraud, estimate calibrated fraud probability or replace human investigation.
+- SHAP explanations describe contributions to the anomaly model output; they do not establish causal reasons or prove misconduct.
+- Data leakage and time-based validation should be assessed before using this approach on claims from a later period.
+- The project is a portfolio demonstration, not a production claims decision system.
+
+## Technology
+
+Python, pandas, NumPy, scikit-learn, SHAP and Streamlit.
